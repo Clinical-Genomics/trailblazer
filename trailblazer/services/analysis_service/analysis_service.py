@@ -13,6 +13,7 @@ from trailblazer.dto.summaries_request import SummariesRequest
 from trailblazer.dto.summaries_response import SummariesResponse, Summary
 from trailblazer.dto.update_analyses import UpdateAnalyses
 from trailblazer.exc import CancelSlurmAnalysisNotSupportedError, MissingAnalysis
+from trailblazer.exceptions import SlurmAccountingUnavailable
 from trailblazer.services.analysis_service.utils import (
     create_analysis_response,
     create_summary,
@@ -112,6 +113,8 @@ class AnalysisService:
         for analysis in analyses:
             try:
                 self.update_analysis_meta_data(analysis.id)
+            except SlurmAccountingUnavailable as error:
+                LOG.warning(f"Deferring analysis {analysis.id}: {error}")
             except Exception as error:
                 self.store.update_analysis_status(analysis.id, TrailblazerStatus.ERROR)
                 LOG.error(f"Failed to update analysis {analysis.id}: {error}")

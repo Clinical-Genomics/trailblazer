@@ -8,3 +8,7 @@ class JobServiceError(TrailblazerError):
 
 class NoJobsError(JobServiceError):
     pass
+
+
+class SlurmAccountingUnavailable(JobServiceError):
+    """Retry tracking when accounting records are not yet available."""

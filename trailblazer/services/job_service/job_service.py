@@ -1,17 +1,14 @@
-from datetime import datetime
 import logging
+from datetime import datetime
 
 from trailblazer.constants import TrailblazerStatus, WorkflowManager
 from trailblazer.dto import CreateJobRequest, FailedJobsRequest, FailedJobsResponse, JobResponse
-from trailblazer.exceptions import JobServiceError, NoJobsError
+from trailblazer.exceptions import JobServiceError, NoJobsError, SlurmAccountingUnavailable
 from trailblazer.services.job_service.mappers import (
     create_failed_jobs_response,
     create_job_response,
 )
-from trailblazer.services.job_service.utils import (
-    get_progress,
-    get_status,
-)
+from trailblazer.services.job_service.utils import get_progress, get_status
 from trailblazer.services.slurm.dtos import SlurmJobInfo
 from trailblazer.services.slurm.slurm_service import SlurmService
 from trailblazer.services.tower.tower_api_service import TowerAPIService
@@ -41,7 +38,11 @@ class JobService:
         jobs: list[Job] = self.store.get_ongoing_upload_jobs()
         for job in jobs:
             LOG.info(f"Updating upload job {job.id}")
-            updated_job: SlurmJobInfo = self.slurm_service.get_job(job.slurm_id)
+            try:
+                updated_job: SlurmJobInfo = self.slurm_service.get_job(job.slurm_id)
+            except SlurmAccountingUnavailable as error:
+                LOG.warning(f"Deferring upload job {job.id}: {error}")
+                continue
             self.store.update_job(job_id=job.id, job_info=updated_job)
 
     def update_jobs(self, analysis_id: int) -> None:
@@ -51,6 +52,8 @@ class JobService:
                 self.slurm_service.update_jobs(analysis_id)
             if analysis.workflow_manager == WorkflowManager.TOWER:
                 self.tower_service.update_jobs(analysis_id)
+        except SlurmAccountingUnavailable:
+            raise
         except Exception as error:
             LOG.error(f"Failed to update jobs {analysis.case_id} - {analysis.id}: {error}")
             raise JobServiceError from error
